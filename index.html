@@ -1573,7 +1573,7 @@ async function doGenerate(prompt,style) {
 
     if(gk && gk.length > 10) {
       // ── Gemini API (no CORS issues) ──────────────────────────────────────
-      var gemUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-04-17:generateContent?key=' + gk;
+      var gemUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + gk;
       var gemBody = {
         systemInstruction: { parts:[{ text: sysPrompt }] },
         contents: [{ role:'user', parts:[{ text: userMsg }] }],
@@ -1656,7 +1656,7 @@ async function refine() {
   try{
     var raw='';
     if(gk.length>10){
-      var gRes=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-04-17:generateContent?key='+gk,{
+      var gRes=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+gk,{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({contents:[{role:'user',parts:[{text:refinePrompt}]}],generationConfig:{maxOutputTokens:8192}})
       });
@@ -2038,7 +2038,7 @@ async function geminiCall(prompt,imgData,mimeType){
   const parts=[];
   if(imgData)parts.push({inline_data:{mime_type:mimeType,data:imgData}});
   parts.push({text:prompt});
-  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-04-17:generateContent?key=${key}`,{
+  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key}`,{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({contents:[{parts}]})
   });
@@ -2087,7 +2087,7 @@ async function runChat(){
   renderAiStudio();
   try{
     const msgs=aiSt.chat.map(m=>({role:m.r==='u'?'user':'model',parts:[{text:m.t}]}));
-    const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-04-17:generateContent?key=${key}`,{
+    const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key}`,{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({contents:msgs})
     });
