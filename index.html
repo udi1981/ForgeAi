@@ -604,6 +604,17 @@ html,body{height:100%;background:var(--bg0);color:var(--t0);font-family:var(--fo
                 <button class="key-clear" onclick="clearKey('claudeKeyInput','claude')">Clear</button>
               </div>
               <div class="key-help">🔑 <a href="https://console.anthropic.com/account/keys" target="_blank">console.anthropic.com</a></div>
+              <div class="key-row" style="margin-top:8px">
+                <select class="key-input" id="claudeModelSelect" onchange="onClaudeModelChange()" style="flex:1;font-size:11px;height:32px">
+                  <option value="claude-sonnet-4-20250514">Claude Sonnet 4</option>
+                  <option value="claude-haiku-4-5-20251001">Claude Haiku 4.5</option>
+                  <option value="claude-opus-4-20250514">Claude Opus 4</option>
+                </select>
+              </div>
+              <div class="key-row" style="margin-top:6px">
+                <input class="key-input" id="claudeProxyInput" type="text" placeholder="CORS Proxy URL (optional, e.g. https://your-proxy.workers.dev)" oninput="onClaudeProxyChange()" style="flex:1;font-size:11px"/>
+              </div>
+              <div class="key-help" style="margin-top:2px">🌐 Proxy needed when opening as file://. Deploy a <a href="https://developers.cloudflare.com/workers/" target="_blank">Cloudflare Worker</a> to proxy Claude API.</div>
             </div>
           </div>
 
@@ -623,6 +634,15 @@ html,body{height:100%;background:var(--bg0);color:var(--t0);font-family:var(--fo
                 <button class="key-clear" onclick="clearKey('geminiKeyInputSett','gemini')">Clear</button>
               </div>
               <div class="key-help">🔑 <a href="https://aistudio.google.com/apikey" target="_blank">aistudio.google.com</a> — required for AI design mockups</div>
+              <div class="key-row" style="margin-top:8px;gap:6px">
+                <select class="key-input" id="geminiModelSelect" onchange="onGeminiModelChange()" style="flex:1;font-size:11px;height:32px">
+                  <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                  <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+                  <option value="gemini-1.5-flash">Gemini 1.5 Flash</option>
+                  <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
+                </select>
+                <button class="btn btn-ghost" style="font-size:10px;height:32px;padding:0 10px;white-space:nowrap" onclick="detectGeminiModels()">Detect</button>
+              </div>
             </div>
           </div>
         </div>
@@ -940,6 +960,10 @@ const S = {
   busy:false, history:[], showHist:false,
   currentProj:null, selectedStyle:null, pendingPrompt:'',
   claudeKey:'', geminiKey:'',
+  geminiModel: localStorage.getItem('forge_gemini_model')||'gemini-2.5-flash',
+  claudeModel: localStorage.getItem('forge_claude_model')||'claude-sonnet-4-20250514',
+  claudeProxy: localStorage.getItem('forge_claude_proxy')||'',
+  availableGeminiModels: [],
   plan: localStorage.getItem('forge_plan')||'free',
   billingCycle: localStorage.getItem('forge_billing_cycle')||'monthly',
   credits: parseInt(localStorage.getItem('forge_credits')||'50'),
@@ -1106,6 +1130,9 @@ function openSettings() {
   S.geminiKey = localStorage.getItem('forge_gemini_key')||'';
   document.getElementById('claudeKeyInput').value = S.claudeKey;
   document.getElementById('geminiKeyInputSett').value = S.geminiKey;
+  document.getElementById('claudeModelSelect').value = S.claudeModel;
+  document.getElementById('geminiModelSelect').value = S.geminiModel;
+  document.getElementById('claudeProxyInput').value = S.claudeProxy;
 
   const prof = JSON.parse(localStorage.getItem('forge_profile')||'{}');
   if(prof.firstName) document.getElementById('sFirstName').value=prof.firstName;
@@ -1209,6 +1236,57 @@ function toggleEye(inputId, btnId) {
   const inp=document.getElementById(inputId),btn=document.getElementById(btnId);
   inp.type=inp.type==='password'?'text':'password';
   btn.textContent=inp.type==='password'?'👁':'🙈';
+}
+
+function onClaudeModelChange() {
+  S.claudeModel = document.getElementById('claudeModelSelect').value;
+  localStorage.setItem('forge_claude_model', S.claudeModel);
+}
+
+function onClaudeProxyChange() {
+  S.claudeProxy = document.getElementById('claudeProxyInput').value.trim();
+  localStorage.setItem('forge_claude_proxy', S.claudeProxy);
+}
+
+function onGeminiModelChange() {
+  S.geminiModel = document.getElementById('geminiModelSelect').value;
+  localStorage.setItem('forge_gemini_model', S.geminiModel);
+}
+
+/** Detect available Gemini models via the list models API */
+async function detectGeminiModels() {
+  const key = S.geminiKey || localStorage.getItem('forge_gemini_key') || '';
+  if(!key || key.length < 10) { showToast('Add Gemini API key first','#f5a623'); return; }
+  showToast('Detecting models...','var(--accent)');
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + key);
+    const data = await res.json();
+    if(data.error) throw new Error(data.error.message);
+    const models = (data.models || [])
+      .filter(m => m.name && m.supportedGenerationMethods && m.supportedGenerationMethods.includes('generateContent'))
+      .map(m => ({ id: m.name.replace('models/',''), name: m.displayName || m.name.replace('models/','') }))
+      .filter(m => m.id.startsWith('gemini'))
+      .sort((a,b) => a.id < b.id ? 1 : -1);
+    if(!models.length) throw new Error('No Gemini models found');
+    S.availableGeminiModels = models;
+    const sel = document.getElementById('geminiModelSelect');
+    sel.innerHTML = models.map(m => `<option value="${m.id}"${m.id===S.geminiModel?' selected':''}>${m.name}</option>`).join('');
+    if(!models.find(m => m.id === S.geminiModel)) {
+      S.geminiModel = models[0].id;
+      localStorage.setItem('forge_gemini_model', S.geminiModel);
+      sel.value = S.geminiModel;
+    }
+    showToast(models.length + ' models found ✓','#22d98a');
+  } catch(e) {
+    showToast('Detection failed: ' + e.message,'#ff5b5b');
+  }
+}
+
+/** Get the Claude API base URL, using proxy if configured */
+function getClaudeApiUrl() {
+  const proxy = (S.claudeProxy || localStorage.getItem('forge_claude_proxy') || '').trim();
+  if(proxy) return proxy.replace(/\/+$/, '') + '/v1/messages';
+  return 'https://api.anthropic.com/v1/messages';
 }
 
 /* ══════════════════════════════════════
@@ -1573,7 +1651,7 @@ async function doGenerate(prompt,style) {
 
     if(gk && gk.length > 10) {
       // ── Gemini API (no CORS issues) ──────────────────────────────────────
-      var gemUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + gk;
+      var gemUrl = 'https://generativelanguage.googleapis.com/v1beta/models/' + S.geminiModel + ':generateContent?key=' + gk;
       var gemBody = {
         systemInstruction: { parts:[{ text: sysPrompt }] },
         contents: [{ role:'user', parts:[{ text: userMsg }] }],
@@ -1590,7 +1668,7 @@ async function doGenerate(prompt,style) {
 
     } else if(ck && ck.length > 10) {
       // ── Anthropic API (requires server or claude.ai context) ──────────────
-      var res2 = await fetch('https://api.anthropic.com/v1/messages', {
+      var res2 = await fetch(getClaudeApiUrl(), {
         method:'POST',
         headers:{
           'Content-Type':'application/json',
@@ -1599,7 +1677,7 @@ async function doGenerate(prompt,style) {
           'anthropic-dangerous-direct-browser-calls':'true'
         },
         body: JSON.stringify({
-          model:'claude-sonnet-4-20250514',
+          model: S.claudeModel,
           max_tokens:8000,
           system:sysPrompt,
           messages:[{role:'user',content:userMsg}]
@@ -1656,7 +1734,7 @@ async function refine() {
   try{
     var raw='';
     if(gk.length>10){
-      var gRes=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+gk,{
+      var gRes=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+S.geminiModel+':generateContent?key='+gk,{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({contents:[{role:'user',parts:[{text:refinePrompt}]}],generationConfig:{maxOutputTokens:8192}})
       });
@@ -1664,9 +1742,9 @@ async function refine() {
       if(gData.error) throw new Error(gData.error.message);
       raw=(gData.candidates&&gData.candidates[0]&&gData.candidates[0].content&&gData.candidates[0].content.parts&&gData.candidates[0].content.parts[0]&&gData.candidates[0].content.parts[0].text)||'';
     } else if(ck.length>10){
-      var aRes=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
+      var aRes=await fetch(getClaudeApiUrl(),{method:'POST',
         headers:{'Content-Type':'application/json','x-api-key':ck,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-calls':'true'},
-        body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:8000,
+        body:JSON.stringify({model:S.claudeModel,max_tokens:8000,
           system:'Return ONLY complete updated HTML. No markdown.',
           messages:[{role:'user',content:refinePrompt}]})
       });
@@ -2038,7 +2116,7 @@ async function geminiCall(prompt,imgData,mimeType){
   const parts=[];
   if(imgData)parts.push({inline_data:{mime_type:mimeType,data:imgData}});
   parts.push({text:prompt});
-  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key}`,{
+  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${S.geminiModel}:generateContent?key=${key}`,{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({contents:[{parts}]})
   });
@@ -2087,7 +2165,7 @@ async function runChat(){
   renderAiStudio();
   try{
     const msgs=aiSt.chat.map(m=>({role:m.r==='u'?'user':'model',parts:[{text:m.t}]}));
-    const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key}`,{
+    const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${S.geminiModel}:generateContent?key=${key}`,{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({contents:msgs})
     });
